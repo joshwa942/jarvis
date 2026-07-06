@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVIS | AI Voice Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg-color: #02050a;
+  --accent-color: #00d2ff;
+  --accent-glow: rgba(0, 210, 255, 0.5);
+  --accent-warn: #ff5c5c;
+  --glass-bg: rgba(255, 255, 255, 0.05);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --text-main: #e0e0e0;
+  --text-dim: #7d8aa3;
+}
+* { margin:0; padding:0; box-sizing:border-box; font-family:'Inter',sans-serif; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
+body {
+  background-color: var(--bg-color);
+  background-image: radial-gradient(circle at 50% 40%, #031525 0%, #02050a 70%);
+  color: var(--text-main);
+  height: 100vh; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center;
+}
+.container {
+  width: 100%; max-width: 1300px; height: 100%;
+  display: grid; grid-template-columns: 320px 1fr 280px; gap: 18px; padding: 18px;
+}
+.panel {
+  background: var(--glass-bg); backdrop-filter: blur(15px);
+  border: 1px solid var(--glass-border); border-radius: 20px;
+  display: flex; flex-direction: column; padding: 20px; overflow: hidden;
+}
+.panel h2 {
+  font-family:'Orbitron',sans-serif; font-size: 1rem; margin-bottom: 16px;
+  color: var(--accent-color); text-transform: uppercase; letter-spacing: 2px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.chat-history { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:12px; padding-right:6px; }
+.chat-history::-webkit-scrollbar { width:4px; }
+.chat-history::-webkit-scrollbar-thumb { background:var(--accent-color); border-radius:10px; }
+.message { padding:10px 14px; border-radius:12px; font-size:0.85rem; line-height:1.4; max-width:92%; }
+.msg-user { align-self:flex-end; background:var(--glass-border); border-bottom-right-radius:2px; }
+.msg-jarvis { align-self:flex-start; background:rgba(0,210,255,0.08); border-left:2px solid var(--accent-color); border-bottom-left-radius:2px; }
+.msg-error { align-self:flex-start; background:rgba(255,92,92,0.08); border-left:2px solid var(--accent-warn); font-style:italic; color:#ffb3b3; }
+
+/* Main */
+.main-content { display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; }
+.orb-container { position:relative; width:280px; height:280px; display:flex; justify-content:center; align-items:center; cursor:pointer; }
+.orb-core {
+  width:110px; height:110px;
+  background: radial-gradient(circle, #fff 0%, var(--accent-color) 50%, transparent 100%);
+  border-radius:50%; box-shadow:0 0 50px var(--accent-glow); z-index:10; transition:all .3s ease;
+}
+.orb-ring { position:absolute; border:2px solid var(--accent-color); border-radius:50%; animation: rotate 4s linear infinite; opacity:.5; }
+.ring-1 { width:190px; height:190px; border-style:dashed; }
+.ring-2 { width:250px; height:250px; border-width:1px; animation-direction:reverse; animation-duration:8s; }
+@keyframes rotate { from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+.listening .orb-core { animation:pulse 1.5s infinite; box-shadow:0 0 80px var(--accent-color); }
+@keyframes pulse { 0%{transform:scale(1);opacity:1;} 50%{transform:scale(1.15);opacity:.75;} 100%{transform:scale(1);opacity:1;} }
+.thinking .orb-ring { border-color:#fff; animation-duration:1s; }
+.thinking .orb-core { animation: think 0.8s ease-in-out infinite; }
+@keyframes think { 0%,100%{filter:brightness(1);} 50%{filter:brightness(1.6);} }
+.error-state .orb-core { background: radial-gradient(circle,#fff 0%, var(--accent-warn) 50%, transparent 100%); box-shadow:0 0 60px rgba(255,92,92,.6); }
+
+.status-box { margin-top:36px; text-align:center; }
+#status-text { font-family:'Orbitron',sans-serif; font-size:1rem; color:var(--accent-color); text-transform:uppercase; letter-spacing:4px; height:24px; }
+.error-state #status-text { color: var(--accent-warn); }
+#transcript { margin-top:8px; color:var(--text-dim); font-style:italic; min-height:18px; }
+.wave-container { display:flex; align-items:center; justify-content:center; gap:5px; height:36px; margin-top:16px; visibility:hidden; }
+.listening .wave-container { visibility:visible; }
+.wave-bar { width:4px; height:10px; background:var(--accent-color); animation:wave 1s ease-in-out infinite; }
+@keyframes wave { 0%,100%{height:10px;} 50%{height:36px;} }
+
+.controls { position:absolute; bottom:30px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; justify-content:center; }
+input[type="text"] { background:var(--glass-bg); border:1px solid var(--glass-border); padding:12px 20px; border-radius:30px; color:white; width:260px; outline:none; }
+input[type="text"]:focus { border-color: var(--accent-color); }
+.btn { background:var(--glass-bg); border:1px solid var(--glass-border); color:white; padding:12px 22px; border-radius:30px; cursor:pointer; transition:.3s; text-transform:uppercase; font-size:.75rem; font-weight:bold; }
+.btn:hover, .btn:focus-visible { background:var(--accent-color); color:black; box-shadow:0 0 20px var(--accent-glow); }
+.btn:focus-visible { outline: 2px solid #fff; outline-offset:2px; }
+
+/* Tasks panel */
+.task-list { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+.task-item { background:var(--glass-border); border-radius:10px; padding:10px 12px; font-size:.8rem; position:relative; }
+.task-item .label { color:var(--text-main); font-weight:600; }
+.task-item .meta { color:var(--text-dim); font-size:.7rem; margin-top:4px; }
+.task-item button { position:absolute; top:8px; right:8px; background:none; border:none; color:var(--accent-warn); cursor:pointer; font-size:.9rem; }
+.empty-hint { color:var(--text-dim); font-size:.8rem; text-align:center; margin-top:20px; }
+
+/* Modal */
+.modal { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#0a0e14; border:1px solid var(--accent-color); padding:28px; border-radius:20px; z-index:100; width:420px; max-height:80vh; overflow-y:auto; box-shadow:0 0 60px rgba(0,210,255,.2); }
+.modal.active { display:block; }
+.modal h3 { font-family:'Orbitron',sans-serif; color:var(--accent-color); margin-bottom:16px; letter-spacing:1px; font-size:.95rem; text-transform:uppercase; }
+.modal label { display:block; margin-bottom:8px; color:var(--accent-color); font-size:.75rem; text-transform:uppercase; letter-spacing:1px; }
+.modal input, .modal select { width:100%; margin-bottom:16px; background:#111; border:1px solid #333; padding:10px; color:white; border-radius:8px; }
+.toggle-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+.overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:99; }
+.overlay.active { display:block; }
+
+.hint-text { font-size:.7rem; color:var(--text-dim); line-height:1.5; margin-top:6px; }
+
+@media (max-width:1000px) {
+  .container { grid-template-columns:1fr; grid-template-rows: auto 1fr auto; }
+  .panel.sidebar-left { max-height:180px; }
+  .panel.sidebar-right { max-height:160px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Activity Log -->
+  <aside class="panel sidebar-left">
+    <h2>Activity Log</h2>
+    <div class="chat-history" id="chat-history">
+      <div class="message msg-jarvis">System online. Say "Hey Jarvis" or type a command below.</div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="main-content" id="main-ui">
+    <div class="orb-container" onclick="toggleListening()" role="button" tabindex="0" aria-label="Toggle Jarvis listening">
+      <div class="orb-ring ring-1"></div>
+      <div class="orb-ring ring-2"></div>
+      <div class="orb-core"></div>
+    </div>
+
+    <div class="status-box">
+      <div id="status-text">SYSTEM STANDBY</div>
+      <div id="transcript"></div>
+      <div class="wave-container">
+        <div class="wave-bar" style="animation-delay:.1s"></div>
+        <div class="wave-bar" style="animation-delay:.2s"></div>
+        <div class="wave-bar" style="animation-delay:.3s"></div>
+        <div class="wave-bar" style="animation-delay:.4s"></div>
+        <div class="wave-bar" style="animation-delay:.5s"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input type="text" id="manual-input" placeholder="Type a command…" aria-label="Type a command">
+      <button class="btn" onclick="openSettings()">Settings</button>
+      <button class="btn" onclick="summarizeSelection()">Summarize Selection</button>
+    </div>
+  </main>
+
+  <!-- Tasks: timers & reminders -->
+  <aside class="panel sidebar-right">
+    <h2>Timers &amp; Reminders</h2>
+    <div class="task-list" id="task-list">
+      <div class="empty-hint" id="task-empty-hint">Nothing scheduled. Try "set a timer for 5 minutes" or "remind me to call mom in 10 minutes".</div>
+    </div>
+  </aside>
+</div>
+
+<!-- Settings Modal -->
+<div class="overlay" id="overlay" onclick="closeSettings()"></div>
+<div class="modal" id="settings-modal">
+  <h3>Settings</h3>
+
+  <label for="api-base">API Base URL (OpenAI-compatible)</label>
+  <input type="text" id="api-base" placeholder="https://api.openai.com/v1">
+
+  <label for="api-key">API Key</label>
+  <input type="password" id="api-key" placeholder="sk-…">
+
+  <label for="model-select">Model</label>
+  <input type="text" id="model-select" placeholder="gpt-4o-mini">
+
+  <label for="voice-select">Voice</label>
+  <select id="voice-select"></select>
+
+  <div class="toggle-row">
+    <label style="margin:0;">Wake word "Hey Jarvis"</label>
+    <input type="checkbox" id="wake-word-toggle" style="width:auto;margin:0;">
+  </div>
+
+  <div class="toggle-row">
+    <label style="margin:0;">Desktop notifications for reminders</label>
+    <input type="checkbox" id="notif-toggle" style="width:auto;margin:0;">
+  </div>
+
+  <div class="hint-text">Your key is stored only in this browser's local storage and sent directly to the API base URL above — never anywhere else.</div>
+
+  <div style="margin-top:20px; display:flex; gap:10px;">
+    <button class="btn" onclick="saveSettings()">Apply Changes</button>
+    <button class="btn" onclick="closeSettings()" style="background:transparent;">Close</button>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   JARVIS CORE ENGINE
+   Web Speech API + SpeechSynthesis + OpenAI-compatible API
+   ========================================================= */
+
+const SpeechRecognitionImpl = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+const synth = window.speechSynthesis;
+
+const mainUI = document.getElementById('main-ui');
+const statusText = document.getElementById('status-text');
+const transcriptDiv = document.getElementById('transcript');
+const chatHistory = document.getElementById('chat-history');
+const manualInput = document.getElementById('manual-input');
+const taskList = document.getElementById('task-list');
+const taskEmptyHint = document.getElementById('task-empty-hint');
+
+let isAwake = false;
+let wakeWordEnabled = localStorage.getItem('jarvis_wakeword') !== 'false';
+let notifEnabled = localStorage.getItem('jarvis_notif') === 'true';
+let apiKey = localStorage.getItem('jarvis_api_key') || '';
+let apiBase = localStorage.getItem('jarvis_api_base') || 'https://api.openai.com/v1';
+let model = localStorage.getItem('jarvis_model') || 'gpt-4o-mini';
+let selectedVoice = null;
+let selectedVoiceName = localStorage.getItem('jarvis_voice_name') || '';
+let scheduledItems = []; // {id, type: 'timer'|'reminder', label, dueAt, handle}
+
+/* ---------- Init ---------- */
+window.onload = () => {
+  loadVoices();
+  if (speechSynthesis.onvoiceschanged !== undefined) speechSynthesis.onvoiceschanged = loadVoices;
+
+  document.getElementById('wake-word-toggle').checked = wakeWordEnabled;
+  document.getElementById('notif-toggle').checked = notifEnabled;
+  document.getElementById('api-base').value = apiBase;
+  document.getElementById('api-key').value = apiKey;
+  document.getElementById('model-select').value = model;
+
+  if (!SpeechRecognitionImpl) {
+    addMessage('Jarvis', 'Speech recognition isn\'t supported in this browser. Try Chrome or Edge — you can still type commands below.', 'error');
+    statusText.innerText = 'VOICE UNAVAILABLE';
+    return;
+  }
+
+  setupRecognition();
+  if (wakeWordEnabled) startContinuousListen();
+  addMessage('Jarvis', 'Systems initialized. I am monitoring for the wake word.');
+};
+
+function setupRecognition() {
+  recognition = new SpeechRecognitionImpl();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+
+  recognition.onresult = (event) => {
+    let interim = '', final = '';
+    for (let i = event.resultIndex; i < event.results.length; ++i) {
+      if (event.results[i].isFinal) final += event.results[i][0].transcript;
+      else interim += event.results[i][0].transcript;
+    }
+    transcriptDiv.innerText = interim || final;
+    const text = final.toLowerCase();
+
+    if (!isAwake && wakeWordEnabled && text.includes('hey jarvis')) {
+      wakeUp();
+    }
+    if (isAwake && final.trim() !== '') {
+      handleCommand(final.trim());
+    }
+    if (text.includes('stop') || text.includes('shut up')) {
+      synth.cancel();
+      addMessage('System', 'Speech interrupted.');
+    }
+  };
+
+  recognition.onerror = (event) => {
+    if (event.error === 'not-allowed' || event.error === 'permission-denied') {
+      addMessage('Jarvis', 'Microphone access was denied. Enable mic permission for this site in your browser settings to use voice.', 'error');
+      statusText.innerText = 'MIC BLOCKED';
+      mainUI.classList.add('error-state');
+      wakeWordEnabled = false;
+    } else if (event.error === 'no-speech') {
+      // benign — just keep listening
+    } else if (event.error === 'network') {
+      addMessage('Jarvis', 'Speech recognition network error. Retrying shortly.', 'error');
+    } else {
+      addMessage('Jarvis', `Recognition error: ${event.error}`, 'error');
+    }
+  };
+
+  recognition.onend = () => {
+    if (!isAwake && wakeWordEnabled) {
+      try { recognition.start(); } catch (e) {}
+    }
+  };
+}
+
+function startContinuousListen() {
+  try { recognition.start(); } catch (e) {}
+}
+
+function wakeUp() {
+  isAwake = true;
+  mainUI.classList.remove('error-state');
+  mainUI.classList.add('listening');
+  statusText.innerText = 'LISTENING…';
+  speak('Yes? How can I help?');
+}
+
+function sleep() {
+  isAwake = false;
+  mainUI.classList.remove('listening', 'thinking');
+  statusText.innerText = wakeWordEnabled ? 'SYSTEM STANDBY' : 'MANUAL MODE';
+  transcriptDiv.innerText = '';
+}
+
+/* ---------- Command Router ---------- */
+async function handleCommand(rawCmd) {
+  const command = rawCmd.toLowerCase().trim();
+  addMessage('You', rawCmd);
+
+  if (command.includes('open google')) { window.open('https://google.com', '_blank'); speak('Opening Google.'); }
+  else if (command.includes('open youtube')) { window.open('https://youtube.com', '_blank'); speak('Opening YouTube.'); }
+  else if (command.includes('open gmail')) { window.open('https://mail.google.com', '_blank'); speak('Opening Gmail.'); }
+  else if (command.match(/search (the web )?for (.+)/) || command.startsWith('search ')) {
+    const m = command.match(/search (?:the web )?for (.+)/) || command.match(/search (.+)/);
+    const q = m ? m[1] : command;
+    window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank');
+    speak(`Searching the web for ${q}.`);
+  }
+  else if (command.includes('play ')) {
+    const song = command.replace(/play/, '').trim();
+    window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(song || 'music')}`, '_blank');
+    speak(song ? `Playing ${song}.` : 'Playing some music.');
+  }
+  else if (/^(what'?s the |what is the |tell me the )?time/.test(command) || command === 'time') {
+    speak('The current time is ' + new Date().toLocaleTimeString());
+  }
+  else if (/date|what day is it/.test(command)) {
+    speak('Today is ' + new Date().toDateString());
+  }
+  else if (command.includes('weather')) {
+    speak('I\'m not connected to a live weather feed yet — but I can search the web for the forecast if you\'d like.');
+  }
+  else if (/calculate|what is \d|what'?s \d/.test(command) && parseMath(command) !== null) {
+    const result = parseMath(command);
+    speak(`That's ${result}.`);
+  }
+  else if (/set (a )?timer/.test(command)) {
+    handleTimer(command);
+  }
+  else if (/remind me to/.test(command)) {
+    handleReminder(command);
+  }
+  else if (command.includes('summarize')) {
+    summarizeSelection();
+  }
+  else if (command.includes('joke')) {
+    const jokes = [
+      'Why did the web developer walk out of the restaurant? Because of the table layout.',
+      'I asked my computer for a joke — it said "Windows Update".',
+      'I would tell you a UDP joke, but you might not get it.'
+    ];
+    speak(jokes[Math.floor(Math.random() * jokes.length)]);
+  }
+  else if (command.includes('go to sleep') || command.includes('goodbye')) {
+    speak('Understood. I\'ll be here if you need me.');
+    setTimeout(sleep, 2000);
+  }
+  else {
+    await fetchAIResponse(rawCmd);
+  }
+}
+
+/* ---------- Calculator ---------- */
+function parseMath(text) {
+  let t = text
+    .replace(/plus/g, '+').replace(/minus/g, '-')
+    .replace(/times|multiplied by/g, '*').replace(/divided by/g, '/')
+    .replace(/what'?s|what is|calculate/g, '');
+  const match = t.match(/-?\d+(\.\d+)?(\s*[+\-*/]\s*-?\d+(\.\d+)?)+/);
+  if (!match) return null;
+  const expr = match[0];
+  if (!/^[0-9+\-*/.\s]+$/.test(expr)) return null;
+  try {
+    const result = Function(`"use strict"; return (${expr})`)();
+    return Math.round(result * 10000) / 10000;
+  } catch (e) { return null; }
+}
+
+/* ---------- Timers & Reminders ---------- */
+function parseDuration(text) {
+  const m = text.match(/(\d+)\s*(second|minute|hour)s?/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  const unit = m[2];
+  const ms = unit === 'second' ? n * 1000 : unit === 'minute' ? n * 60000 : n * 3600000;
+  return { ms, label: `${n} ${unit}${n !== 1 ? 's' : ''}` };
+}
+
+function handleTimer(command) {
+  const dur = parseDuration(command);
+  if (!dur) { speak('Please tell me a duration, like "set a timer for 5 minutes".'); return; }
+  addScheduledItem('timer', `Timer (${dur.label})`, dur.ms, () => {
+    speak(`Your ${dur.label} timer is up.`);
+    notify('Timer done', `Your ${dur.label} timer is up.`);
+  });
+  speak(`Timer set for ${dur.label}.`);
+}
+
+function handleReminder(command) {
+  const durMatch = command.match(/remind me to (.+?) in (\d+\s*(?:second|minute|hour)s?)/);
+  if (!durMatch) {
+    speak('Please phrase it like "remind me to call mom in 10 minutes".');
+    return;
+  }
+  const task = durMatch[1].trim();
+  const dur = parseDuration(durMatch[2]);
+  if (!dur) { speak('I couldn\'t understand that duration.'); return; }
+  addScheduledItem('reminder', task, dur.ms, () => {
+    speak(`Reminder: ${task}`);
+    notify('Reminder', task);
+  });
+  speak(`Got it. I\'ll remind you to ${task} in ${dur.label}.`);
+}
+
+function addScheduledItem(type, label, ms, onFire) {
+  const id = 'task_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  const dueAt = Date.now() + ms;
+  const handle = setTimeout(() => {
+    onFire();
+    removeScheduledItem(id);
+  }, ms);
+  scheduledItems.push({ id, type, label, dueAt, handle });
+  renderTasks();
+}
+
+function removeScheduledItem(id) {
+  const item = scheduledItems.find(t => t.id === id);
+  if (item) clearTimeout(item.handle);
+  scheduledItems = scheduledItems.filter(t => t.id !== id);
+  renderTasks();
+}
+
+function renderTasks() {
+  taskList.innerHTML = '';
+  if (scheduledItems.length === 0) {
+    taskEmptyHint.style.display = 'block';
+    taskList.appendChild(taskEmptyHint);
+    return;
+  }
+  taskEmptyHint.style.display = 'none';
+  scheduledItems
+    .sort((a, b) => a.dueAt - b.dueAt)
+    .forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'task-item';
+      const remainingMs = Math.max(0, item.dueAt - Date.now());
+      const mins = Math.floor(remainingMs / 60000);
+      const secs = Math.floor((remainingMs % 60000) / 1000);
+      div.innerHTML = `
+        <div class="label">${item.type === 'timer' ? '⏱ ' : '🔔 '}${escapeHtml(item.label)}</div>
+        <div class="meta">due in ${mins}m ${secs}s</div>
+        <button aria-label="Cancel" onclick="removeScheduledItem('${item.id}')">✕</button>
+      `;
+      taskList.appendChild(div);
+    });
+}
+setInterval(() => { if (scheduledItems.length) renderTasks(); }, 1000);
+
+function notify(title, body) {
+  if (!notifEnabled) return;
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') {
+    new Notification(title, { body });
+  }
+}
+
+/* ---------- Summarize Selection ---------- */
+function summarizeSelection() {
+  const text = window.getSelection().toString().trim();
+  if (!text) {
+    speak('Select some text on the page first, then ask me to summarize it.');
+    return;
+  }
+  fetchAIResponse(`Summarize this text concisely:\n\n${text}`);
+}
+
+/* ---------- AI Integration ---------- */
+async function fetchAIResponse(prompt) {
+  if (!apiKey) {
+    speak('I need an API key for general questions. Please add one in Settings.');
+    mainUI.classList.remove('listening', 'thinking');
+    sleep();
+    return;
+  }
+
+  mainUI.classList.remove('listening', 'error-state');
+  mainUI.classList.add('thinking');
+  statusText.innerText = 'PROCESSING…';
+
+  try {
+    const response = await fetch(`${apiBase.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: model || 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: 'You are JARVIS, a helpful, witty, highly intelligent AI assistant. Be concise — a sentence or two unless asked for detail.' },
+          { role: 'user', content: prompt }
+        ],
+        max_tokens: 220
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      throw new Error(`API returned ${response.status}: ${errText.slice(0, 150)}`);
+    }
+
+    const data = await response.json();
+    const reply = data?.choices?.[0]?.message?.content;
+    if (!reply) throw new Error('No content in API response.');
+    speak(reply);
+  } catch (error) {
+    console.error(error);
+    mainUI.classList.add('error-state');
+    const msg = navigator.onLine === false
+      ? 'It looks like you\'re offline. Check your connection and try again.'
+      : `I ran into a problem reaching my neural network: ${error.message}`;
+    speak(msg, true);
+  } finally {
+    mainUI.classList.remove('thinking');
+    mainUI.classList.remove('error-state');
+    statusText.innerText = isAwake ? 'LISTENING…' : (wakeWordEnabled ? 'SYSTEM STANDBY' : 'MANUAL MODE');
+  }
+}
+
+/* ---------- Text to Speech ---------- */
+function speak(text, isError) {
+  synth.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.voice = selectedVoice;
+  utterance.pitch = 0.9;
+  utterance.rate = 1.1;
+
+  utterance.onstart = () => {
+    mainUI.classList.add('listening');
+    statusText.innerText = 'SPEAKING…';
+  };
+  utterance.onend = () => {
+    statusText.innerText = isAwake ? 'LISTENING…' : (wakeWordEnabled ? 'SYSTEM STANDBY' : 'MANUAL MODE');
+    if (!isAwake) mainUI.classList.remove('listening');
+  };
+
+  synth.speak(utterance);
+  addMessage('Jarvis', text, isError ? 'error' : null);
+}
+
+/* ---------- UI Helpers ---------- */
+function addMessage(sender, text, type) {
+  const div = document.createElement('div');
+  const cls = type === 'error' ? 'msg-error' : (sender === 'You' ? 'msg-user' : 'msg-jarvis');
+  div.className = `message ${cls}`;
+  div.innerText = text;
+  chatHistory.appendChild(div);
+  chatHistory.scrollTop = chatHistory.scrollHeight;
+}
+function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+manualInput.addEventListener('keypress', (e) => {
+  if (e.key === 'Enter' && manualInput.value.trim() !== '') {
+    isAwake = true;
+    handleCommand(manualInput.value.trim());
+    manualInput.value = '';
+  }
+});
+
+/* ---------- Settings ---------- */
+function openSettings() {
+  document.getElementById('settings-modal').classList.add('active');
+  document.getElementById('overlay').classList.add('active');
+}
+function closeSettings() {
+  document.getElementById('settings-modal').classList.remove('active');
+  document.getElementById('overlay').classList.remove('active');
+}
+function saveSettings() {
+  apiKey = document.getElementById('api-key').value.trim();
+  apiBase = document.getElementById('api-base').value.trim() || 'https://api.openai.com/v1';
+  model = document.getElementById('model-select').value.trim() || 'gpt-4o-mini';
+  localStorage.setItem('jarvis_api_key', apiKey);
+  localStorage.setItem('jarvis_api_base', apiBase);
+  localStorage.setItem('jarvis_model', model);
+
+  const voiceIndex = document.getElementById('voice-select').value;
+  const voices = synth.getVoices();
+  selectedVoice = voices[voiceIndex] || null;
+  selectedVoiceName = selectedVoice ? selectedVoice.name : '';
+  localStorage.setItem('jarvis_voice_name', selectedVoiceName);
+
+  const newWakeWord = document.getElementById('wake-word-toggle').checked;
+  if (newWakeWord !== wakeWordEnabled) {
+    wakeWordEnabled = newWakeWord;
+    localStorage.setItem('jarvis_wakeword', wakeWordEnabled);
+    if (wakeWordEnabled) startContinuousListen();
+    else if (recognition) { try { recognition.stop(); } catch(e){} }
+    statusText.innerText = isAwake ? 'LISTENING…' : (wakeWordEnabled ? 'SYSTEM STANDBY' : 'MANUAL MODE');
+  }
+
+  notifEnabled = document.getElementById('notif-toggle').checked;
+  localStorage.setItem('jarvis_notif', notifEnabled);
+  if (notifEnabled && 'Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+
+  closeSettings();
+  speak('Settings updated.');
+}
+function loadVoices() {
+  const voices = synth.getVoices();
+  const select = document.getElementById('voice-select');
+  select.innerHTML = '';
+  voices.forEach((voice, i) => {
+    const option = document.createElement('option');
+    option.value = i;
+    option.textContent = `${voice.name} (${voice.lang})`;
+    if (selectedVoiceName ? voice.name === selectedVoiceName : voice.name.includes('Google UK English Male')) {
+      option.selected = true;
+    }
+    select.appendChild(option);
+  });
+  selectedVoice = voices[select.value] || voices[0] || null;
+}
+
+/* ---------- Manual toggle & shortcuts ---------- */
+function toggleListening() {
+  if (!SpeechRecognitionImpl) { manualInput.focus(); return; }
+  if (!isAwake) wakeUp(); else sleep();
+}
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && document.activeElement !== manualInput) {
+    e.preventDefault();
+    toggleListening();
+  }
+});
+window.addEventListener('offline', () => addMessage('System', 'You\'re offline — general knowledge questions won\'t work until you reconnect.', 'error'));
+</script>
+</body>
+</html>
